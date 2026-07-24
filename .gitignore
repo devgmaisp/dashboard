@@ -25,3 +25,6 @@ logs
 
 # VSC
 .history
+
+# Local pnpm store created by Compose
+.pnpm-store/
