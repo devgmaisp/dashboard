@@ -99,7 +99,11 @@ async function submitChange() {
       )
       notice.value = `${response.message ?? 'Mudança agendada.'} O plano atual segue até ${formatDate(response.data.effective_at)}; não há reembolso e os dados permanecem preservados.`
     } else if (billing.value?.subscription?.status === 'active') {
-      const response = await api.post<ApiEnvelope<{ proration_cents: number }>>(
+      const response = await api.post<ApiEnvelope<{
+        proration_cents: number
+        status?: string
+        invoice_url?: string | null
+      }>>(
         `accounts/${currentSlug.value}/billing/upgrade`,
         {
           plan_code: selected.value.code,
@@ -107,7 +111,24 @@ async function submitChange() {
           ...(needsPayer.value ? { payer: { ...payer } } : {})
         }
       )
-      notice.value = `${response.message ?? 'Upgrade realizado.'} Cobrança proporcional: ${formatCents(response.data.proration_cents)}.`
+      // Only claim activation once Laravel reports the proration charge is settled.
+      // Pix/boleto (and async card) upgrades stay in the pending confirmation UX.
+      if (response.data.status === 'confirmed') {
+        notice.value = `${response.message ?? 'Upgrade realizado.'} Cobrança proporcional: ${formatCents(response.data.proration_cents)}.`
+      } else {
+        pendingResult.value = {
+          subscription_id: billing.value?.subscription?.id ?? 0,
+          status: 'pending',
+          checkout_url: response.data.invoice_url ?? null,
+          checkout_id: null,
+          expires_at: null,
+          plan_code: selected.value.code,
+          billing_method: method.value,
+          message: response.message ?? '',
+          entitlements_unchanged: true,
+          catalog_price_cents: selected.value.price_cents
+        }
+      }
     } else {
       const response = await api.post<ApiEnvelope<CheckoutResult>>(
         `accounts/${currentSlug.value}/billing/checkout`,

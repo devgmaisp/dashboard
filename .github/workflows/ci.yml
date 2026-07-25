@@ -32,3 +32,39 @@ jobs:
 
       - name: Typecheck
         run: pnpm run typecheck
+
+  # Full E2E gate (ADR-018 / task_05): the Playwright suite must run against the
+  # Compose stack (Nuxt + Laravel + Mailpit) with the deterministic fixtures and
+  # control endpoint provisioned. Enable by setting the repo variable RUN_E2E=true
+  # once the Compose `--profile playwright` services are wired into CI. E2E_FORCE_RUN
+  # makes the helpers fail hard (instead of soft-skipping) if the stack is missing,
+  # so a green run proves the E2E-001..028 contract assertions actually executed.
+  e2e:
+    if: ${{ vars.RUN_E2E == 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      CI: 'true'
+      E2E_FORCE_RUN: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Install node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps
+
+      # TODO(infra): start the Compose `--profile playwright` stack and inject the
+      # E2E_* fixtures / E2E_CONTROL_URL before this step for the full gate.
+      - name: E2E (Playwright)
+        run: pnpm run test:e2e

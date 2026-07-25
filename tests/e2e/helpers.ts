@@ -3,8 +3,27 @@ import { expect, test as base, type APIRequestContext, type Page } from '@playwr
 export const test = base
 export { expect }
 
+/**
+ * True when the run must not silently soft-skip: CI or an explicit forced run.
+ */
+function stackIsMandatory(): boolean {
+  return process.env.CI === 'true' || process.env.E2E_FORCE_RUN === '1'
+}
+
 export function skipWithoutStack() {
-  base.skip(process.env.E2E_STACK_AVAILABLE !== '1', 'Requer Nuxt, Laravel e Mailpit do perfil Compose.')
+  if (process.env.E2E_STACK_AVAILABLE === '1') {
+    return
+  }
+
+  // In CI (or a forced run) the Compose stack MUST be provisioned; fail hard so the
+  // gate cannot pass green with zero contract assertions. Only soft-skip locally.
+  if (stackIsMandatory()) {
+    throw new Error(
+      'E2E stack unavailable while CI/E2E_FORCE_RUN require a provisioned Compose stack (Nuxt, Laravel, Mailpit).'
+    )
+  }
+
+  base.skip(true, 'Requer Nuxt, Laravel e Mailpit do perfil Compose.')
 }
 
 export function uniqueEmail(prefix = 'e2e'): string {
@@ -77,6 +96,9 @@ export async function apiCreateOrganization(
 
 export function requiredFixture(name: string): string {
   const value = process.env[name]
+  if (!value && stackIsMandatory()) {
+    throw new Error(`Fixture env ${name} ausente enquanto CI/E2E_FORCE_RUN exigem o stack Compose provisionado.`)
+  }
   base.skip(!value, `Defina ${name} com a fixture determinística do Compose.`)
   return value ?? ''
 }
